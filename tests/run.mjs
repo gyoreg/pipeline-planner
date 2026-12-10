@@ -65,5 +65,28 @@ await t('nyomtatási oldalak: 2 oldal, feliratok nélkül', async a => {
   const ps = a.pf.buildPages(); ok(ps.length === 2, 'két oldal'); ok(!/ajtó \d/.test(ps[1].svg) && !/m²/.test(ps[1].svg), 'nincs ajtófelirat/terület a rajzon');
 });
 
+await t('nyomtatás több lapon: 2 és 4 rajzlap, nagyobb méretarány, átfedés', async a => {
+  const sc = p => +(p.svg.match(/M 1:(\d+)/) || [])[1];
+  const p1 = a.pf.buildPages(1, false), p2 = a.pf.buildPages(2, false), p4 = a.pf.buildPages(4, false);
+  ok(p1.length === 2 && p2.length === 3 && p4.length === 5, `oldalszám: ${p1.length}, ${p2.length}, ${p4.length}`);
+  ok(sc(p2[1]) < sc(p1[1]) && sc(p4[1]) < sc(p2[1]), `méretarány: ${sc(p1[1])}, ${sc(p2[1])}, ${sc(p4[1])}`);
+  ok(/\/3\. oldal/.test(p2[2].svg) && /rajz 2\/2\. lap/.test(p2[2].svg), 'oldalszám és lapjelölés');
+  ok(/vágd le itt/.test(p2[2].svg) && !/vágd le itt/.test(p2[1].svg), 'vágási vonal csak a második lapon');
+  ok(p4.slice(1).every(p => p.PW === p4[1].PW && /clip-path/.test(p.svg)), 'egyforma, kivágott lapok');
+  a.d.getElementById('printSheets').value = '2'; ok(a.pf.buildPages().length === 3, 'a választó szerint');
+});
+
+await t('nyomtatás: körönként külön, nagyított lap', async a => {
+  const n = a.pf.st.circuits.filter(c => c.pts.length).length;
+  const ps = a.pf.buildPages(1, true), base = a.pf.buildPages(1, false);
+  ok(ps.length === 2 + n && base.length === 2, `oldalszám: ${ps.length} (körök: ${n})`);
+  if (n) {
+    const sc = p => +(p.svg.match(/M 1:(\d+)/) || [])[1];
+    ok(sc(ps[2]) <= sc(ps[1]), `nagyítás: ${sc(ps[2])} <= ${sc(ps[1])}`);
+    ok(ps[2].svg.includes(a.pf.st.circuits.find(c => c.pts.length).name), 'a kör neve a lapon');
+    ok(/stroke-opacity="0.22"/.test(ps[2].svg) === (n > 1), 'a többi kör halvány');
+  }
+});
+
 console.log(`\n${passed} sikeres, ${fails} hibás teszt.`);
 process.exit(fails ? 1 : 0);

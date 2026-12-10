@@ -91,6 +91,9 @@ A lista a fejlesztés során a felhasználótól kapott összes kérést és dö
 
 ## Nyomtatás
 - PDF (jsPDF): 1. oldal álló, összesítés és táblázatok; 2. oldal a rajz a teljes lapon (egész méretarány), fejléccel.
+- „Rajz mérete”: a rajz 1, 2 (≈ A3) vagy 4 (≈ A2) A4-es lapra bontható, nagyobb méretaránnyal; a lapok 10 mm-t átfednek, a második lapon szaggatott vágási vonal és illesztési felirat, a lap alján elrendezés-áttekintő.
+- „Körönként külön lap is”: minden lerakott körhöz egy oldal, a kör és a bekötése köré nagyítva (legalább M 1:20), a többi kör halványan; alul a kör neve, hossza, osztója és csatlakozója.
+- A választás böngészőben marad (localStorage), a tervhez nem tartozik.
 - A nyomtatott alaprajzon: helyiségnév kívül, terület nélkül; ajtó- és osztófelirat nincs; rácspontok, hibajelek nincsenek.
 - HTML-es nyomtatható lap is menthető.
 

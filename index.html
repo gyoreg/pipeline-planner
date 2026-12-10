@@ -203,7 +203,7 @@ ul.warns li.good{color:var(--ok);list-style:none;margin-left:-18px}
 
   <aside class="side">
     <h1>Padlófűtés nyomvonaltervező</h1>
-    <p class="sub" style="margin-bottom:2px">Verzió: 2026.10.26. 09:40</p>
+    <p class="sub" style="margin-bottom:2px">Verzió: 2026.12.10. 11:00</p>
     <details class="help" style="margin:0 16px 10px"><summary>Súgó</summary>
       <p class="note">Rendszerlemez 75×100 cm, csővezetés 12,5 cm-es rácson, Ø14 mm cső.</p>
       <p class="note">A rajzot görgetéssel mozgatod (Shift + görgetés: vízszintesen), Ctrl + görgetéssel nagyítasz. Szóközt nyomva tartva bármelyik eszközzel húzva mozgathatod; érintőképernyőn ujjal húzva.</p>
@@ -349,8 +349,10 @@ ul.warns li.good{color:var(--ok);list-style:none;margin-left:-18px}
           <button class="btn" id="copy">Másolás</button>
           <button class="btn primary" id="imp">Beillesztett terv betöltése</button>
         </div>
+        <div class="row"><label for="printSheets">Rajz mérete</label><select id="printSheets"><option value="1">1 lap (A4)</option><option value="2">2 lap (≈ A3)</option><option value="4">4 lap (≈ A2)</option></select></div>
+        <label class="check"><input type="checkbox" id="printCirc"> Körönként külön lap is (nagyítva)</label>
         <div class="row"><button class="btn primary" id="printBtn">Nyomtatás (PDF)</button><button class="btn" id="printSave">Nyomtatható lap mentése</button></div>
-        <p class="note">A „Nyomtatás (PDF)” kétoldalas A4-es PDF-et készít: az első oldalon az összesítés és az adatok, a másodikon a rajz a teljes lapon. Mentés után nyisd meg, és onnan nyomtasd papírra. A „Nyomtatható lap mentése” ugyanezt HTML-ként menti, ez a böngészőben megnyitva magától a nyomtatási ablakot hozza fel.</p>
+        <p class="note">A „Nyomtatás (PDF)” A4-es PDF-et készít: az első oldalon az összesítés és az adatok, utána a rajz. A „Rajz mérete” szerint a rajz 1, 2 vagy 4 A4-es lapra kerül, nagyobb méretarányban: 2 lap összeillesztve kb. A3, 4 lap kb. A2 méretű. A lapok 1 cm-t átfednek: a második (jobb, illetve alsó) lapot vágd le a szaggatott vonalnál, és illeszd az előző lap keretének széléhez. A „Körönként külön lap” bekapcsolásával minden fűtőkör kap egy saját oldalt is, a körre nagyítva, a többi kör halványan látszik. Mentés után nyisd meg, és onnan nyomtasd papírra. A „Nyomtatható lap mentése” ugyanezt HTML-ként menti, ez a böngészőben megnyitva magától a nyomtatási ablakot hozza fel.</p>
         <div class="row"><button class="btn danger" id="reset">Új, mintaterv</button></div>
       </div>
     </details>
@@ -700,7 +702,7 @@ function splitHalf(pts){
   return [s2,[]];
 }
 // csővel kapcsolatos eszközöknél a falméretek és a helyiségnevek halványabbak, az ajtók felirata csak ajtó- és helyiség-szerkesztéskor látszik
-let PRINT=false;
+let PRINT=false, PRINT_FOCUS=-1; // PRINT_FOCUS: nyomtatáskor kiemelt kör (a többi halványan)
 // helyiségen belül (vagy a falán) van-e a pont; csőnél az ajtónyílás és az osztó környezete is megengedett
 const inRooms=p=>st.rooms.some(r=>pipPoly(p,r.pts)||distPoly(p,r.pts)<=0.6);
 const pipeAllowed=p=>inRooms(p)||st.doors.some(d=>pipPoly(p,doorPoly(d)))||st.mans.some(m=>{ const B=manGeom(m).box; return pipPoly(p,B)||distPoly(p,B)<=S+0.01; });
@@ -890,7 +892,7 @@ function render(){
     });
   }
   // csövek
-  const order=st.circuits.map((c,i)=>i).filter(i=>i!==st.active).concat([st.active]);
+  const top=PRINT&&PRINT_FOCUS>=0?PRINT_FOCUS:st.active, order=st.circuits.map((c,i)=>i).filter(i=>i!==top).concat([top]);
   const lockIc=[];
   for(const i of order){
     const c=st.circuits[i]; if(!c.pts.length) continue;
@@ -912,8 +914,10 @@ function render(){
       h+=`<path d="${roundedPath(h2,st.minR)}" fill="none" stroke="${FLOW_RET}" stroke-width="${pw}" stroke-linecap="butt" stroke-linejoin="round"/>`;
       h+=flowArrows(h1,FLOW_SUP)+flowArrows(h2,FLOW_RET);
     } else if(d){
-      if(act) h+=`<path d="${d}" fill="none" stroke="var(--room)" stroke-width="${pw+1.6}" stroke-linecap="round" stroke-linejoin="round"/>`;
-      h+=`<path d="${d}" fill="none" stroke="${c.color}" stroke-opacity="${act?1:0.8}" stroke-width="${pw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const faded=PRINT&&PRINT_FOCUS>=0&&i!==PRINT_FOCUS;
+      if(act&&!faded) h+=`<path d="${d}" fill="none" stroke="var(--room)" stroke-width="${pw+1.6}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      h+=`<path d="${d}" fill="none" stroke="${c.color}" stroke-opacity="${faded?0.22:act?1:0.8}" stroke-width="${pw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if(faded) continue;
       h+=flowArrows(c.pts,c.color);
     }
     const s=c.pts[0], e=c.pts[c.pts.length-1];
@@ -2414,10 +2418,17 @@ function loadJsPdf(){
     sc.onload=()=>window.jspdf?res(window.jspdf):rej(new Error('jspdf')); sc.onerror=()=>{ jsPdfP=null; rej(new Error('load')); }; document.head.appendChild(sc); });
   return jsPdfP;
 }
-// Nyomtatás két A4-es oldalon: 1. oldal az adatok (álló), 2. oldal a rajz a teljes lapon (a rajz arányához igazított irányban)
-function buildPages(){
-  PRINT=true; let inner='';
-  try{ inner=render(); } finally { PRINT=false; render(); }
+// Nyomtatás A4-es oldalakon: 1. oldal az adatok (álló), utána a rajz 1, 2 vagy 4 lapon (sheets), a rajz arányához igazított elrendezésben.
+// Több lapnál a lapok 1 cm-t átfednek; a szaggatott vonal a vágás helye, a levágott széllel az előző lap keretéhez illeszthető.
+function printSheets(){ const el=$('printSheets'), v=el?+el.value:1; return [1,2,4].includes(v)?v:1; }
+function printCirc(){ const el=$('printCirc'); return !!(el&&el.checked); }
+function buildPages(sheets,perCirc){
+  sheets=[1,2,4].includes(sheets)?sheets:printSheets(); if(perCirc===undefined) perCirc=printCirc();
+  const cirIx=perCirc?st.circuits.map((c,i)=>i).filter(i=>st.circuits[i].pts.length):[];
+  const total=1+sheets+cirIx.length;
+  const fixSvg=t=>t.replace(/var\(--([a-z0-9-]+)\)/g,(m,v)=>LIGHT[v]||'#888').replace(/font-family="[^"]*"/g,'font-family="Arial, Helvetica, sans-serif"');
+  const renderFocus=fi=>{ PRINT=true; PRINT_FOCUS=fi; let t=''; try{ t=render(); } finally { PRINT=false; PRINT_FOCUS=-1; } return fixSvg(t); };
+  let inner=renderFocus(-1); render();
   inner=inner.replace(/var\(--([a-z0-9-]+)\)/g,(m,v)=>LIGHT[v]||'#888').replace(/font-family="[^"]*"/g,'font-family="Arial, Helvetica, sans-serif"');
   const b=bboxAll(); let minX=b.minX-st.wallT, maxX=b.maxX+st.wallT, minY=b.minY-st.wallT, maxY=b.maxY+st.wallT;
   st.mans.forEach(m=>manGeom(m).box.forEach(p=>{ minX=Math.min(minX,p[0]); maxX=Math.max(maxX,p[0]); minY=Math.min(minY,p[1]); maxY=Math.max(maxY,p[1]); }));
@@ -2426,16 +2437,40 @@ function buildPages(){
   const M=8, headH=12;
   const now=new Date(), dstr=now.toLocaleDateString('hu-HU')+' '+now.toLocaleTimeString('hu-HU',{hour:'2-digit',minute:'2-digit'});
   const T=(x,y,t,o={})=>`<text x="${r2(x)}" y="${r2(y)}" font-size="${o.fs||3.4}" font-family="Arial, Helvetica, sans-serif" fill="${o.fill||'#15202b'}" text-anchor="${o.a==='r'?'end':o.a==='m'?'middle':'start'}"${o.b?' font-weight="700"':''}>${esc(t)}</text>`;
-  const header=(PW,right,pg)=>T(M,M+6,'Padlófűtés nyomvonalterv',{b:true,fs:5.4})+T(PW-M,M+6,`${right}${right?', ':''}${dstr}, ${pg}/2. oldal`,{a:'r',fs:3.2})+`<line x1="${M}" y1="${M+8.5}" x2="${PW-M}" y2="${M+8.5}" stroke="#15202b" stroke-width="0.5"/>`;
+  const header=(PW,right,pg)=>T(M,M+6,'Padlófűtés nyomvonalterv',{b:true,fs:5.4})+T(PW-M,M+6,`${right}${right?', ':''}${dstr}, ${pg}/${total}. oldal`,{a:'r',fs:3.2})+`<line x1="${M}" y1="${M+8.5}" x2="${PW-M}" y2="${M+8.5}" stroke="#15202b" stroke-width="0.5"/>`;
   const page=(PW,PH,body)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}"><rect width="${PW}" height="${PH}" fill="#fff"/>${body}</svg>`;
-  // --- 2. oldal: rajz a teljes lapon ---
-  const PW2=land?297:210, PH2=land?210:297, boxW=PW2-2*M, boxH=PH2-2*M-headH-7;
-  // a rajz kitölti a lapot: a méretarány a lapra illő legnagyobb egész arány
-  const sc=Math.max(1,Math.ceil(Math.max(w*10/boxW,hh*10/boxH)));
-  const wMM=w*10/sc, hMM=hh*10/sc, px=M+(boxW-wMM)/2, py=M+headH+(boxH-hMM)/2;
-  const plan=`<svg x="${r2(px)}" y="${r2(py)}" width="${r2(wMM)}" height="${r2(hMM)}" viewBox="${minX} ${minY} ${w} ${hh}">${inner}</svg>`;
-  const legend=T(PW2-M,PH2-M-1,`M 1:${sc}`,{a:'r',fs:3.2,fill:'#5b6770'});
-  const p2={svg:page(PW2,PH2,header(PW2,`M 1:${sc}, rács 12,5 cm`,2)+plan+legend),land,PW:PW2,PH:PH2};
+  // --- rajzlapok: a lapok rácsa (oszlop × sor, álló vagy fekvő lap) közül a legnagyobb méretarányt adó ---
+  const OV=10, foot=7;
+  const lay=[];
+  for(const [cols,rows] of sheets===1?[[1,1]]:sheets===2?[[2,1],[1,2]]:[[2,2]]) for(const tl of [false,true]){
+    const PW=tl?297:210, PH=tl?210:297, cw=PW-2*M, ch=PH-2*M-headH-foot, TW=cols*cw-(cols-1)*OV, TH=rows*ch-(rows-1)*OV;
+    lay.push({cols,rows,tl,PW,PH,cw,ch,TW,TH,sc:Math.max(1,Math.ceil(Math.max(w*10/TW,hh*10/TH)))});
+  }
+  // egy lapnál a régi szabály: a rajz arányához igazított irány; többnél a legnagyobb méretarány (legkisebb osztó)
+  const L=sheets===1?lay.find(l=>l.tl===land):lay.reduce((a,b)=>b.sc<a.sc||(b.sc===a.sc&&b.tl===land&&!a.tl)?b:a);
+  const sc=L.sc, wMM=w*10/sc, hMM=hh*10/sc, px=(L.TW-wMM)/2, py=(L.TH-hMM)/2;
+  const planInner=`<svg x="${r2(px)}" y="${r2(py)}" width="${r2(wMM)}" height="${r2(hMM)}" viewBox="${minX} ${minY} ${w} ${hh}">${inner}</svg>`;
+  const posName=(c,r)=>L.cols*L.rows===1?'':L.rows===1?(c?'jobb':'bal'):L.cols===1?(r?'alsó':'felső'):(r?'alsó ':'felső ')+(c?'jobb':'bal');
+  const drawPages=[];
+  for(let r=0;r<L.rows;r++) for(let c=0;c<L.cols;c++){
+    const k=r*L.cols+c, ox=M, oy=M+headH, vx=c*(L.cw-OV), vy=r*(L.ch-OV), multi=sheets>1;
+    let body=header(L.PW,`M 1:${sc}, rács 12,5 cm${multi?`, rajz ${k+1}/${sheets}. lap (${posName(c,r)})`:''}`,2+k);
+    if(multi){
+      const cid=`cl${k}`;
+      body+=`<defs><clipPath id="${cid}"><rect x="${ox}" y="${oy}" width="${L.cw}" height="${L.ch}"/></clipPath></defs><g clip-path="url(#${cid})"><g transform="translate(${r2(ox-vx)},${r2(oy-vy)})">${planInner}</g></g>`;
+      body+=`<rect x="${ox}" y="${oy}" width="${L.cw}" height="${L.ch}" fill="none" stroke="#9aa4ab" stroke-width="0.25"/>`;
+      // vágási vonal: a bal, illetve felső átfedés belső széle
+      const dash='stroke="#15202b" stroke-width="0.3" stroke-dasharray="2 1.5"';
+      if(c>0) body+=`<line x1="${ox+OV}" y1="${oy}" x2="${ox+OV}" y2="${oy+L.ch}" ${dash}/>`+`<text transform="translate(${ox+OV-1.2},${r2(oy+L.ch/2)}) rotate(-90)" font-size="2.6" font-family="Arial, Helvetica, sans-serif" fill="#5b6770" text-anchor="middle">vágd le itt, és illeszd a(z) ${k}. lap jobb kereténél</text>`;
+      if(r>0) body+=`<line x1="${ox}" y1="${oy+OV}" x2="${ox+L.cw}" y2="${oy+OV}" ${dash}/>`+T(ox+L.cw/2,oy+OV-1.2,`vágd le itt, és illeszd a(z) ${k+1-L.cols}. lap alsó kereténél`,{a:'m',fs:2.6,fill:'#5b6770'});
+      // kis áttekintő a lapok elrendezéséről, a saját lap kiemelve
+      const mh=5/L.rows, mw=mh*L.cw/L.ch; let mini='';
+      for(let rr=0;rr<L.rows;rr++) for(let cc=0;cc<L.cols;cc++) mini+=`<rect x="${r2(M+cc*mw)}" y="${r2(L.PH-M-L.rows*mh+rr*mh-0.5)}" width="${mw}" height="${r2(mh)}" fill="${rr===r&&cc===c?'#9aa4ab':'#fff'}" stroke="#5b6770" stroke-width="0.2"/>`;
+      body+=mini+T(M+L.cols*mw+2,L.PH-M-1,`Összeillesztve kb. ${sheets===2?'A3':'A2'} méret.`,{fs:2.8,fill:'#5b6770'});
+    } else body+=`<g transform="translate(${ox},${oy})">${planInner}</g>`;
+    body+=T(L.PW-M,L.PH-M-1,`M 1:${sc}`,{a:'r',fs:3.2,fill:'#5b6770'});
+    drawPages.push({svg:page(L.PW,L.PH,body),land:L.tl,PW:L.PW,PH:L.PH});
+  }
   // --- 1. oldal: adatok ---
   const Anet=st.rooms.reduce((x,r)=>x+netArea(r.pts),0)/10000;
   const sm=slotMap(), Atot=st.rooms.reduce((x,r)=>x+polyArea(r.pts),0)/10000, lens=A.lens, tot=lens.reduce((x,y)=>x+y,0), used=st.circuits.reduce((x,c)=>x+pathLen(c.pts),0)/100;
@@ -2472,7 +2507,26 @@ function buildPages(){
   }
   out+=noteLines.map((l,i)=>T(dx,PH1-M-noteH+2+noteLH*(i+0.8),l,{fs:noteFs,fill:'#5b6770'})).join('');
   const p1={svg:page(PW1,PH1,header(PW1,'',1)+out),land:false,PW:PW1,PH:PH1};
-  return [p1,p2];
+  // --- körönkénti lapok: a rajz a kör (és bekötése) köré nagyítva, a többi kör halványan ---
+  const sm0=slotMap(), circPages=[];
+  cirIx.forEach((ci,n)=>{
+    const c=st.circuits[ci], P=portsOf(ci,sm0), pts=seqPts(c.pts).concat(P?[P.sup,P.ret]:[]);
+    let x0=Math.min(...pts.map(p=>p[0])), x1=Math.max(...pts.map(p=>p[0])), y0=Math.min(...pts.map(p=>p[1])), y1=Math.max(...pts.map(p=>p[1]));
+    const pd=Math.max(40,Math.max(x1-x0,y1-y0)*0.08); x0-=pd; y0-=pd; x1+=pd; y1+=pd;
+    const cw0=x1-x0, ch0=y1-y0, tl=cw0>=ch0, PW=tl?297:210, PH=tl?210:297, bw=PW-2*M, bh=PH-2*M-headH-foot;
+    const csc=Math.max(20,Math.ceil(Math.max(cw0*10/bw,ch0*10/bh)));
+    // a lap teljes rajzterülete a kör közepére igazítva (a környezet is látszik)
+    const vw=bw*csc/10, vh=bh*csc/10, vx=(x0+x1)/2-vw/2, vy=(y0+y1)/2-vh/2;
+    const ins=renderFocus(ci);
+    const info=`${c.name}: ${fmt(A.lens[ci])} m${P?', '+P.m.name+', '+(P.slot+1)+'. csatlakozó':''}`;
+    let body=header(PW,`M 1:${csc}, rács 12,5 cm`,2+sheets+n);
+    body+=`<svg x="${M}" y="${M+headH}" width="${bw}" height="${bh}" viewBox="${r2(vx)} ${r2(vy)} ${r2(vw)} ${r2(vh)}">${ins}</svg>`;
+    body+=`<rect x="${M}" y="${M+headH}" width="${bw}" height="${bh}" fill="none" stroke="#9aa4ab" stroke-width="0.25"/>`;
+    body+=`<rect x="${M}" y="${r2(PH-M-3.6)}" width="6" height="2.2" rx="0.8" fill="${c.color}"/>`+T(M+8,PH-M-1,info,{b:true,fs:3.4,fill:A.lens[ci]>st.maxLen?'#c4161c':'#15202b'});
+    body+=T(PW-M,PH-M-1,`M 1:${csc}`,{a:'r',fs:3.2,fill:'#5b6770'});
+    circPages.push({svg:page(PW,PH,body),land:tl,PW,PH});
+  });
+  return [p1,...drawPages,...circPages];
 }
 async function svgToPng(p,PXMM){
   const img=new Image(), url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(p.svg);
@@ -2488,20 +2542,22 @@ async function doPdf(){
     const doc=new jsPDF({orientation:pages[0].land?'landscape':'portrait',unit:'mm',format:'a4'});
     for(let i=0;i<pages.length;i++){
       const p=pages[i]; if(i>0) doc.addPage('a4',p.land?'landscape':'portrait');
-      doc.addImage(await svgToPng(p,i===1?12:9),'PNG',0,0,p.PW,p.PH,undefined,'FAST');
+      doc.addImage(await svgToPng(p,i>0?12:9),'PNG',0,0,p.PW,p.PH,undefined,'FAST');
     }
     const blob=doc.output('blob'), name=`padlofutes-terv-${new Date().toISOString().slice(0,10)}.pdf`;
     let dl=null; try{ dl=(window.claude&&window.claude.use)?await window.claude.use('downloads'):null; }catch(e){ dl=null; }
-    if(dl){ try{ await dl.save({filename:name,data:blob}); fileMsg(`Mentve: ${name} (2 oldal: adatok, rajz). Nyisd meg, és onnan nyomtasd.`); }
+    if(dl){ try{ await dl.save({filename:name,data:blob}); fileMsg(`Mentve: ${name} (${pages.length} oldal). Nyisd meg, és onnan nyomtasd 100%-os méretben (oldalhoz igazítás nélkül), hogy a lapok illeszkedjenek.`); }
             catch(e){ fileMsg(e&&e.code==='declined'?'A mentést elvetetted.':'A PDF mentése itt nem sikerült, próbáld a „Nyomtatható lap mentése” gombot.'); } }
     else { const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); fileMsg(`Mentve: ${name}`); }
   }catch(e){ fileMsg('A PDF készítése nem sikerült ('+(e&&e.message||'hiba')+'). Próbáld a „Nyomtatható lap mentése” gombot.'); }
   finally{ btn.disabled=false; btn.textContent=old; }
 }
 $('printBtn').onclick=doPdf;
+{ const el=$('printSheets'), K='padlofutes-nyomtatas-lapok'; try{ const v=localStorage.getItem(K); if(['1','2','4'].includes(v)) el.value=v; }catch(e){} el.onchange=()=>{ try{ localStorage.setItem(K,el.value); }catch(e){} };
+  const cb=$('printCirc'), K2='padlofutes-nyomtatas-korok'; try{ cb.checked=localStorage.getItem(K2)==='1'; }catch(e){} cb.onchange=()=>{ try{ localStorage.setItem(K2,cb.checked?'1':'0'); }catch(e){} }; }
 $('printSave').onclick=async()=>{
   const pages=buildPages();
-  const doc=`<!DOCTYPE html><html lang="hu"><head><meta charset="utf-8"><title>Padlófűtés nyomvonalterv</title><style>@page port{size:A4 portrait;margin:0}@page land{size:A4 landscape;margin:0}body{margin:0;background:#fff}.pg{break-after:page}.pg:last-child{break-after:auto}.pg svg{display:block}.p0{page:port}.p1{page:${pages[1].land?'land':'port'}}@media screen{body{background:#e6e9eb;padding:10mm}.pg{margin:0 auto 10mm;width:max-content;box-shadow:0 2px 12px rgba(0,0,0,.15)}}</style></head><body>${pages.map((p,i)=>`<div class="pg p${i}">${p.svg}</div>`).join('')}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),300));<\/script></body></html>`;
+  const doc=`<!DOCTYPE html><html lang="hu"><head><meta charset="utf-8"><title>Padlófűtés nyomvonalterv</title><style>@page port{size:A4 portrait;margin:0}@page land{size:A4 landscape;margin:0}body{margin:0;background:#fff}.pg{break-after:page}.pg:last-child{break-after:auto}.pg svg{display:block}.port{page:port}.land{page:land}@media screen{body{background:#e6e9eb;padding:10mm}.pg{margin:0 auto 10mm;width:max-content;box-shadow:0 2px 12px rgba(0,0,0,.15)}}</style></head><body>${pages.map(p=>`<div class="pg ${p.land?'land':'port'}">${p.svg}</div>`).join('')}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),300));<\/script></body></html>`;
   const name=`padlofutes-nyomtatas-${new Date().toISOString().slice(0,10)}.html`;
   let dl=null; try{ dl=(window.claude&&window.claude.use)?await window.claude.use('downloads'):null; }catch(e){ dl=null; }
   if(dl){ try{ await dl.save({filename:name,data:doc}); fileMsg(`Mentve: ${name}. Nyisd meg a böngészőben, a nyomtatás automatikusan elindul.`); }catch(e){ fileMsg(e&&e.code==='declined'?'A mentést elvetetted.':'A mentés itt nem sikerült.'); } return; }
